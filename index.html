@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Shoe Store</title>
+    <link rel="stylesheet" href="styles.css"/>
+    <!-- Change this to your Render backend URL in prod -->
+    <meta name="api-base" content="http://localhost:8080"/>
+</head>
+<body>
+<header>
+    <h1>👟 Shoe Store</h1>
+    <button onclick="window.location.href='cart.html'">🛒 Cart</button>
+</header>
+
+<main id="product-list" class="product-grid">
+    <p>Loading products...</p>
+</main>
+
+<script>
+    const BASE_URL =
+        window.ENV_API ||
+        document.querySelector('meta[name="api-base"]')?.content ||
+        "http://localhost:8080";
+
+    async function getJSON(url, opts) {
+        const res = await fetch(url, opts);
+        const text = await res.text();
+        if (!res.ok) {
+            console.error("Request failed:", url, res.status, res.statusText, text);
+            throw new Error(`${res.status} ${res.statusText}`);
+        }
+        return text ? JSON.parse(text) : null;
+    }
+
+    async function loadProducts() {
+        const productList = document.getElementById("product-list");
+        try {
+            const products = await getJSON(`${BASE_URL}/products`);
+            if (!Array.isArray(products) || products.length === 0) {
+                productList.innerHTML = "<p>No products available.</p>";
+                return;
+            }
+            productList.innerHTML = products.map(p => `
+        <div class="product-card">
+          <img src="${p.imageUrl || ''}" alt="${p.name}"/>
+          <h3>${p.name}</h3>
+          <p>${p.description || ''}</p>
+          <p><strong>Price:</strong> $${Number(p.price || 0).toFixed(2)}</p>
+          <p><strong>SKU:</strong> ${p.sku || ''}</p>
+          <button onclick="addToCart(${p.id})">Add to Cart</button>
+        </div>
+      `).join('');
+        } catch (e) {
+            productList.innerHTML = "<p style='color:red;'>Error loading products.</p>";
+        }
+    }
+
+    async function addToCart(productId) {
+        try {
+            await getJSON(`${BASE_URL}/cart`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ productId: productId, quantity: 1 })
+            });
+            alert("Added to cart!");
+        } catch {
+            alert("Could not add to cart.");
+        }
+    }
+
+    window.addEventListener("load", loadProducts);
+</script>
+</body>
+</html>

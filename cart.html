@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Cart</title>
+    <link rel="stylesheet" href="styles.css"/>
+    <meta name="api-base" content="http://localhost:8080"/>
+
+    <style>
+        .top-total-bar {
+            width: 100%;
+            background: #ffc107;
+            padding: 15px;
+            text-align: center;
+            font-size: 22px;
+            font-weight: bold;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.15);
+        }
+
+        .empty-btn-container {
+            text-align: center;
+            margin-top: 20px;
+        }
+
+        #emptyBtn {
+            background: red;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 6px;
+            border: none;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        #emptyBtn:hover {
+            background: darkred;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>🛒 Your Cart</h1>
+    <button onclick="window.location.href='index.html'">⬅ Back to Shop</button>
+</header>
+
+<!-- ⭐ TOTAL AT TOP ⭐ -->
+<div class="top-total-bar">
+    Total Cost: $<span id="totalPrice">0.00</span>
+</div>
+
+<main id="cart-items" class="product-grid">
+    <p>Loading cart...</p>
+</main>
+
+<div class="empty-btn-container">
+    <button id="emptyBtn">Empty Cart</button>
+</div>
+
+<script>
+    const BASE_URL =
+        window.ENV_API ||
+        document.querySelector('meta[name="api-base"]')?.content ||
+        "http://localhost:8080";
+
+    async function getJSON(url, opts) {
+        const res = await fetch(url, opts);
+        const text = await res.text();
+        if (!res.ok) {
+            console.error("Request failed:", url, res.status, res.statusText, text);
+            throw new Error(`${res.status} ${res.statusText}`);
+        }
+        return text ? JSON.parse(text) : null;
+    }
+
+    async function fetchProductsMap() {
+        const products = await getJSON(`${BASE_URL}/products`);
+        const map = {};
+        (products || []).forEach(p => { map[p.id] = p; });
+        return map;
+    }
+
+    async function loadCart() {
+        const listEl = document.getElementById("cart-items");
+        const totalEl = document.getElementById("totalPrice");
+
+        try {
+            const [cartItems, productMap] = await Promise.all([
+                getJSON(`${BASE_URL}/cart`),
+                fetchProductsMap()
+            ]);
+
+            if (!Array.isArray(cartItems) || cartItems.length === 0) {
+                listEl.innerHTML = "<p>Your cart is empty.</p>";
+                totalEl.textContent = "0.00";
+                return;
+            }
+
+            let total = 0;
+            listEl.innerHTML = cartItems.map(item => {
+                const p = productMap[item.productId] || {};
+                const name = p.name || "Unknown";
+                const price = Number(p.price || 0);
+                const qty = Number(item.quantity || 1);
+                const img = p.imageUrl || "";
+
+                total += price * qty;
+
+                return `
+                <div class="product-card">
+                    <img src="${img}" alt="${name}"/>
+                    <h3>${name}</h3>
+                    <p>Price: $${price.toFixed(2)}</p>
+                    <p>Qty: ${qty}</p>
+                    <button onclick="removeItem(${item.id})">Remove</button>
+                </div>
+                `;
+            }).join("");
+
+            totalEl.textContent = total.toFixed(2);
+
+        } catch (e) {
+            console.error(e);
+            listEl.innerHTML = "<p style='color:red;'>Error loading cart.</p>";
+            totalEl.textContent = "0.00";
+        }
+    }
+
+    async function removeItem(id) {
+        try {
+            const res = await fetch(`${BASE_URL}/cart/${id}`, { method: "DELETE" });
+            if (!res.ok) return alert("Could not remove item.");
+            await loadCart();
+        } catch {
+            alert("Could not remove item.");
+        }
+    }
+
+    async function clearCart() {
+        try {
+            const res = await fetch(`${BASE_URL}/cart/emptycart`, { method: "DELETE" });
+            if (!res.ok) return alert("Could not empty cart.");
+            await loadCart();
+        } catch {
+            alert("Could not empty cart.");
+        }
+    }
+
+    document.getElementById("emptyBtn").addEventListener("click", clearCart);
+    window.addEventListener("load", loadCart);
+</script>
+
+</body>
+</html>
